@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import type { User, Session } from '@supabase/supabase-js';
+import { signInPreview } from '@/lib/preview-login';
 
 type AppRole = 'superadmin' | 'admin' | 'backoffice' | 'analyst' | 'teamleiter' | 'controlling' | 'geschaeftsleitung' | 'hr' | 'agency_manager';
 
@@ -189,34 +190,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hostname === '127.0.0.1';
 
       if (isPreview) {
-        const firstAttempt = await supabase.auth.signInWithPassword({ email, password });
-        if (!firstAttempt.error) return { error: null };
-
-        const raw = firstAttempt.error.message?.toLowerCase() || '';
-        const isCredErr =
-          raw.includes('invalid') ||
-          raw.includes('credentials') ||
-          raw.includes('zugangsdaten');
-
-        if (!isCredErr) return { error: firstAttempt.error };
-
-        // Preview only: dev-login creates a whitelisted dev user ONCE if it does
-        // not exist yet. It never changes the password of an existing user (409).
-        // We intentionally do NOT call sso-proxy here — central SSO rejections
-        // surface as a 400 runtime error in preview.
-        try {
-          const devRes = await supabase.functions.invoke('dev-login', {
-            body: { email, password },
-          });
-          // 409 = user already exists → wrong password, no reset possible here
-          if (devRes.error || (devRes.data as any)?.error) {
-            return { error: firstAttempt.error };
-          }
-        } catch {
-          return { error: firstAttempt.error };
-        }
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        return { error };
+        return signInPreview(
+          email,
+          password,
+          async () => {
+            const { error } = await supabase.auth.signInWithPassword({ email, password });
+            return { error };
+          },
+          body => supabase.functions.invoke('dev-login', { body }),
+        );
       }
 
       // Production: verify via SSO proxy first

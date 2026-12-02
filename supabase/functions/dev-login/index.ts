@@ -17,8 +17,8 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { email, password, display_name } = await req.json();
-    if (!email || !password) {
+    const { email, password, display_name, check_only } = await req.json();
+    if (!email || (check_only !== true && !password)) {
       return new Response(JSON.stringify({ error: 'Email und Passwort erforderlich' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    if (String(password).length < 8) {
+    if (check_only !== true && String(password).length < 8) {
       return new Response(JSON.stringify({ error: 'Passwort zu kurz' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
@@ -43,8 +43,21 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } },
     );
 
-    const { data: list } = await supabase.auth.admin.listUsers();
-    const existing = list?.users?.find((u) => u.email?.toLowerCase() === normalizedEmail);
+    // Search every page and fail closed if lookup fails; a missing first-page
+    // match must never be mistaken for a missing account.
+    let existing = false;
+    for (let page = 1; ; page++) {
+      const { data: list, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw new Error('Kontoprüfung fehlgeschlagen');
+      existing = list.users.some(u => u.email?.toLowerCase() === normalizedEmail);
+      if (existing || list.users.length < 1000) break;
+    }
+
+    if (check_only === true) {
+      return new Response(JSON.stringify({ exists: existing }), {
+        status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
 
     // Never touch existing accounts (no password reset via this function).
     if (existing) {
