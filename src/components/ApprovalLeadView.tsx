@@ -1,3 +1,4 @@
+import { useLeadGates } from '@/hooks/useAssessment';
 import { useState, useEffect, useMemo } from 'react';
 import { useLeads } from '@/context/useLeads';
 import { useAuth } from '@/context/AuthContext';
@@ -69,7 +70,8 @@ const recConfig: Record<string, { label: string; color: string; bg: string }> = 
 
 export default function ApprovalLeadView({ onClose }: { onClose: () => void }) {
   const { selectedLead, setSelectedLead, activities, leads, employees, agencies, updateLead, addActivity } = useLeads();
-  const { isControlling, isGeschaeftsleitung, isHR, user } = useAuth();
+  const { isControlling, isGeschaeftsleitung, isHR, user, isSuperadmin: gateSa } = useAuth();
+  const hireGates = useLeadGates(selectedLead, gateSa);
   const { toast } = useToast();
 
   const [hireConfirmOpen, setHireConfirmOpen] = useState(false);
@@ -108,7 +110,7 @@ export default function ApprovalLeadView({ onClose }: { onClose: () => void }) {
     const load = async () => {
       const { data } = await supabase.from('appointments')
         .select('id,title,date,time,duration,type,notes')
-        .eq('lead_id', selectedLead.id)
+        .eq('lead_id', selectedLead.id).neq('status', 'cancelled')
         .order('date', { ascending: true }).order('time', { ascending: true });
       setLeadAppointments((data ?? []) as any[]);
     };
@@ -593,7 +595,7 @@ export default function ApprovalLeadView({ onClose }: { onClose: () => void }) {
                             </div>
                           )}
                           <div className="flex flex-wrap gap-2">
-                            <Button onClick={() => setHireConfirmOpen(true)} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                            <Button onClick={() => setHireConfirmOpen(true)} disabled={hireGates.lockHire} title={hireGates.lockHire ? 'Erst Bewertung Vertrag (Step 5) vollständig abschliessen' : undefined} className="bg-emerald-600 hover:bg-emerald-700 text-white">
                               <CheckCircle2 className="h-4 w-4" /> Eingestellt bestätigen
                             </Button>
                             <Button variant="outline" onClick={() => { setPendingReason(''); setPendingOpen(true); }}

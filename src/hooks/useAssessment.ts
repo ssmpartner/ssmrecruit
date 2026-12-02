@@ -131,3 +131,23 @@ export function useLeadGates(lead: { id: string; createdAt: string } | null | un
     loading: setting.isLoading || la.isLoading,
   };
 }
+
+/** Alle Step-Entscheide (für Leads-Liste). RLS liefert nur Leads, die der Benutzer sieht. */
+export function useAllAssessmentSteps() {
+  return useQuery({
+    queryKey: ['assessment', 'all-steps'],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const out: any[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await db.from('lead_assessment_steps').select('lead_id, step, decision, final_grade, score, max_score, completed_at').range(from, from + 999);
+        if (error) throw error;
+        out.push(...(data ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      const map = new Map<string, GateStepRow[]>();
+      for (const r of out) { const arr = map.get(r.lead_id) ?? []; arr.push(r); map.set(r.lead_id, arr); }
+      return map;
+    },
+  });
+}

@@ -8,13 +8,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useAuth } from '@/context/AuthContext';
 import { useLeads } from '@/context/useLeads';
-import { STEP_LABELS, type GateState } from '@/lib/assessment/gates';
+import { STEP_LABELS, statusForStep, type GateState } from '@/lib/assessment/gates';
+import { statusConfig } from '@/lib/mock-data';
 
 const db = supabase as any;
 
 export default function AssessmentGateCards({ leadId, gates, onOpenAssessment }: { leadId: string; gates: GateState & { steps: any[] }; onOpenAssessment: () => void }) {
   const { isSuperadmin } = useAuth();
-  const { addActivity } = useLeads();
+  const { addActivity, updateLead } = useLeads();
   const qc = useQueryClient();
   const [reopen, setReopen] = useState(false);
   const [reason, setReason] = useState('');
@@ -23,13 +24,16 @@ export default function AssessmentGateCards({ leadId, gates, onOpenAssessment }:
 
   const doReopen = async () => {
     setBusy(true);
-    const { error } = await db.from('lead_assessment_steps').update({ decision: 'override', final_grade: stop.system_grade && stop.system_grade !== 'C' ? stop.system_grade : 'B', reason: `Wiedereröffnet: ${reason.trim()}` })
+    const { error } = await db.from('lead_assessment_steps').update({ decision: 'override', final_grade: stop.system_grade && stop.system_grade !== 'C' ? stop.system_grade : 'B', reason: `Wiedereröffnet: ${reason.trim()}`, completed_at: new Date().toISOString() })
       .eq('lead_id', leadId).eq('step', stop.step);
     setBusy(false);
     if (error) { toast.error('Wiedereröffnen fehlgeschlagen', { description: error.message }); return; }
-    addActivity(leadId, 'note', `Prozess wiedereröffnet (Step ${stop.step}): ${reason.trim()}`);
+    const restore = (stop.status_before_stop && stop.status_before_stop !== 'rejected') ? stop.status_before_stop : statusForStep(stop.step);
+    updateLead(leadId, { status: restore as any });
+    const label = (statusConfig as any)[restore]?.label ?? restore;
+    addActivity(leadId, 'status_change', `Prozess wiedereröffnet (Step ${stop.step}), Status zurück auf «${label}»: ${reason.trim()}`);
     qc.invalidateQueries({ queryKey: ['assessment', 'lead', leadId] });
-    toast.success('Prozess wiedereröffnet', { description: 'Bitte Status bei Bedarf manuell anpassen.' });
+    toast.success('Prozess wiedereröffnet');
     setReopen(false); setReason('');
   };
 

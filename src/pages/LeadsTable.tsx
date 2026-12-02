@@ -29,6 +29,17 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 
 import { supabase } from '@/integrations/supabase/client';
 import { CONTRACT_APPOINTMENT_TITLE } from '@/components/ContractAppointmentPanel';
+import { useAllAssessmentSteps } from '@/hooks/useAssessment';
+import { latestGrade, latestDecision, callDeadline, type GateStepRow } from '@/lib/assessment/gates';
+
+const GRADE_BADGE: Record<string, string> = {
+  A: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  B: 'bg-amber-100 text-amber-800 border-amber-300',
+  C: 'bg-red-100 text-red-800 border-red-300',
+};
+const ASSESS_CHIPS = [
+  { key: 'A', label: 'A zuerst anrufen' }, { key: 'B', label: 'B' }, { key: 'C', label: 'C' }, { key: 'overdue', label: 'Anruf überfällig' },
+];
 
 type RoleUser = { user_id: string; display_name: string | null; avatar_url: string | null };
 
@@ -173,6 +184,20 @@ export default function LeadsTable() {
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
   const [importExportOpen, setImportExportOpen] = useState(false);
   const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const allSteps = useAllAssessmentSteps();
+  const [assessChips, setAssessChips] = useState<string[]>([]);
+  const [sortByGrade, setSortByGrade] = useState(false);
+  const assessInfo = useMemo(() => {
+    const m = new Map<string, { grade: 'A' | 'B' | 'C' | null; score: string | null; deadline: ReturnType<typeof callDeadline> }>();
+    const now = new Date();
+    for (const l of leads) {
+      const rows: GateStepRow[] = allSteps.data?.get(l.id) ?? [];
+      if (rows.length === 0) continue;
+      const last: any = latestDecision(rows);
+      m.set(l.id, { grade: latestGrade(rows), score: last?.max_score ? `${last.score}/${last.max_score}` : null, deadline: callDeadline(l.createdAt, rows, l.status, now) });
+    }
+    return m;
+  }, [leads, allSteps.data]);
   const [enrichmentOpen, setEnrichmentOpen] = useState(false);
   const [kanbanStatuses, setKanbanStatuses] = useState<LeadStatus[]>(() => {
     try {
@@ -251,9 +276,24 @@ export default function LeadsTable() {
         const phoneMatch = qDigits.length > 0 && phoneDigits.includes(qDigits);
         if (!l.name.toLowerCase().includes(q) && !l.email.toLowerCase().includes(q) && !l.city.toLowerCase().includes(q) && !l.plz.includes(q) && !phoneMatch) return false;
       }
+      if (assessChips.length > 0) {
+        const info = assessInfo.get(l.id);
+        const ok = assessChips.some(c => c === 'overdue' ? info?.deadline?.state === 'overdue' : info?.grade === c);
+        if (!ok) return false;
+      }
       return true;
-    }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [lifecycleLeads, statusFilter, sourceFilter, agencyFilter, employeeFilter, cantonFilter, search, dateFrom, dateTo]);
+    }).sort((a, b) => {
+      if (sortByGrade) {
+        const rank = (id: string) => ({ A: 0, B: 1, C: 2 } as Record<string, number>)[assessInfo.get(id)?.grade ?? ''] ?? 3;
+        const r = rank(a.id) - rank(b.id);
+        if (r) return r;
+        const da = assessInfo.get(a.id)?.deadline?.due.getTime() ?? Infinity;
+        const db2 = assessInfo.get(b.id)?.deadline?.due.getTime() ?? Infinity;
+        if (da !== db2) return da - db2;
+      }
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [lifecycleLeads, statusFilter, sourceFilter, agencyFilter, employeeFilter, cantonFilter, search, dateFrom, dateTo, assessChips, sortByGrade, assessInfo]);
 
   // Pagination
   const totalItems = filtered.length;
@@ -311,7 +351,7 @@ export default function LeadsTable() {
     let cancelled = false;
     (async () => {
       const [aptRes, sugRes, wizRes, mgmtRes, ctrlU, glU, hrU] = await Promise.all([
-        supabase.from('appointments').select('lead_id,date,time,title').eq('title', CONTRACT_APPOINTMENT_TITLE),
+        supabase.from('appointments').select('lead_id,date,time,title').eq('title', CONTRACT_APPOINTMENT_TITLE).neq('status', 'cancelled'),
         supabase.from('appointment_suggestions').select('lead_id,suggested_date,suggested_time,status').eq('purpose', 'contract_signing'),
         supabase.from('status_wizard_results').select('lead_id,completed_by,created_at').eq('wizard_type', 'controlling_approval'),
         supabase.from('lead_management_approvals').select('lead_id,user_id,decision'),
@@ -694,6 +734,22 @@ export default function LeadsTable() {
               </PopoverContent>
             </Popover>
 
+            {!isReviewRole && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {ASSESS_CHIPS.map(c => {
+                  const on = assessChips.includes(c.key);
+                  return (
+                    <button key={c.key} onClick={() => setAssessChips(prev => on ? prev.filter(x => x !== c.key) : [...prev, c.key])}
+                      className={cn('rounded-full border px-2.5 py-1 text-xs font-medium transition-colors', on ? 'border-primary bg-primary/10 text-primary' : 'bg-background text-muted-foreground hover:text-foreground')}>
+                      {c.label}
+                    </button>
+                  );
+                })}
+                <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer ml-1">
+                  <Checkbox checked={sortByGrade} onCheckedChange={v => setSortByGrade(!!v)} /> Nach Einstufung sortieren
+                </label>
+              </div>
+            )}
             {hasFilters && (
               <button onClick={clearFilters} className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-muted transition-colors">
                 <X className="h-3 w-3" /> Zurücksetzen
@@ -732,6 +788,8 @@ export default function LeadsTable() {
                   {showR4Column && <th className="px-5 py-3 font-medium">Insights R4</th>}
                   <th className="px-5 py-3 font-medium">Quelle</th>
                   <th className="px-5 py-3 font-medium">Status</th>
+                  {!isReviewRole && <th className="px-5 py-3 font-medium">Einstufung</th>}
+                  {!isReviewRole && <th className="px-5 py-3 font-medium whitespace-nowrap">Erster Anruf bis</th>}
                   <th className="px-5 py-3 font-medium">Agentur</th>
                   <th className="px-5 py-3 font-medium">Zugewiesen</th>
                   <th className="px-5 py-3 font-medium">Datum</th>
@@ -741,7 +799,7 @@ export default function LeadsTable() {
               <tbody>
                 {paginatedLeads.length === 0 && (
                   <tr>
-                    <td colSpan={(isSuperadmin && !isReviewRole ? 11 : isReviewRole ? 9 : 10) + (showR4Column ? 1 : 0)} className="px-5 py-12 text-center text-muted-foreground">
+                    <td colSpan={(isSuperadmin && !isReviewRole ? 13 : isReviewRole ? 9 : 12) + (showR4Column ? 1 : 0)} className="px-5 py-12 text-center text-muted-foreground">
                       {activeTab === 'archived' ? 'Keine archivierten Leads vorhanden.' : activeTab === 'deleted' ? 'Keine gelöschten Leads vorhanden.' : activeTab === 'demo' ? 'Keine Demo-/Muster-Leads vorhanden.' : 'Keine Leads gefunden.'}
                     </td>
                   </tr>
@@ -957,6 +1015,29 @@ export default function LeadsTable() {
                           </span>
                         </div>
                       </td>
+                      {!isReviewRole && (() => {
+                        const info = assessInfo.get(lead.id);
+                        const d = info?.deadline;
+                        return (
+                          <>
+                            <td className="px-5 py-3 whitespace-nowrap">
+                              {info?.grade ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className={cn('rounded-md border px-1.5 py-0.5 text-[11px] font-bold', GRADE_BADGE[info.grade])}>{info.grade}</span>
+                                  {info.score && <span className="text-[11px] text-muted-foreground">{info.score}</span>}
+                                </span>
+                              ) : <span className="text-xs text-muted-foreground">–</span>}
+                            </td>
+                            <td className="px-5 py-3 whitespace-nowrap text-xs">
+                              {!d ? <span className="text-muted-foreground">–</span>
+                                : d.state === 'done' ? <span className="text-muted-foreground">erledigt</span>
+                                : d.state === 'overdue' ? <span className="rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-700">überfällig</span>
+                                : d.state === 'today' ? <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">heute {d.due.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' })}</span>
+                                : <span>{d.due.toLocaleString('de-CH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>}
+                            </td>
+                          </>
+                        );
+                      })()}
 
                       <td className="px-5 py-3">
                         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1090,6 +1171,9 @@ export default function LeadsTable() {
                             </div>
                             <div className="flex items-center gap-2 pr-6">
                               <span className="truncate text-xs font-medium">{lead.name}</span>
+                              {assessInfo.get(lead.id)?.grade && (
+                                <span className={cn('shrink-0 rounded border px-1 text-[10px] font-bold', GRADE_BADGE[assessInfo.get(lead.id)!.grade!])}>{assessInfo.get(lead.id)!.grade}</span>
+                              )}
                               {lead.controllingQueryOpen && (
                                 <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" title="Rückfrage offen" />
                               )}

@@ -1,3 +1,5 @@
+import { useLeadGates } from '@/hooks/useAssessment';
+import { useAuth } from '@/context/AuthContext';
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Circle, AlertCircle, Trophy, Send, Loader2, MinusCircle, ArrowRight } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -64,6 +66,8 @@ export default function LeadHiringReadiness({ leadId }: Props) {
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
   const lead = leads.find(l => l.id === leadId);
+  const { isSuperadmin: gateSa } = useAuth();
+  const readinessGates = useLeadGates(lead, gateSa);
   const alreadySubmitted = lead && ['ready_for_controlling', 'controlling_approved', 'management_review', 'management_approved', 'hr_processing', 'hired'].includes(lead.status);
   const [personnelDone, setPersonnelDone] = useState(false);
   const [uploadedKeys, setUploadedKeys] = useState<Set<string>>(new Set());
@@ -92,7 +96,7 @@ export default function LeadHiringReadiness({ leadId }: Props) {
       supabase.from('lead_personal_data').select('data, version').eq('lead_id', leadId).maybeSingle(),
       supabase.from('document_uploads').select('file_type').eq('lead_id', leadId),
       (supabase as any).from('lead_document_waivers').select('doc_key').eq('lead_id', leadId),
-      supabase.from('appointments').select('*').eq('lead_id', leadId).order('date', { ascending: true }).order('time', { ascending: true }),
+      supabase.from('appointments').select('*').eq('lead_id', leadId).neq('status', 'cancelled').order('date', { ascending: true }).order('time', { ascending: true }),
     ]);
     const row = pRes.data as { data?: PersonnelData; version?: number } | null;
     setPersonnelDone(!!row && (row.version ?? 0) > 0 && Object.keys(validatePersonnel(row.data ?? {})).length === 0);
@@ -392,7 +396,8 @@ export default function LeadHiringReadiness({ leadId }: Props) {
           <button
             type="button"
             onClick={openConfirm}
-            disabled={!readyExceptPosition || submitting || !!alreadySubmitted}
+            disabled={!readyExceptPosition || submitting || !!alreadySubmitted || readinessGates.lockContractPhase}
+            title={readinessGates.lockContractPhase ? 'Erst Bewertung Insights & BG 2 abschliessen' : undefined}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-opacity',
               alreadySubmitted

@@ -5,6 +5,8 @@ import { cn } from '@/lib/utils';
 interface ProcessStepperProps {
   currentStatus: LeadStatus;
   compact?: boolean;
+  /** Bewertungs-Chips je Prozess-Step (Index 0–4 = Bewertungs-Step 1–5) */
+  stepChips?: (string | null)[];
 }
 
 // Only main process steps – granular statuses are escalations within these
@@ -34,7 +36,7 @@ const statusToMainStep: Record<string, LeadStatus> = {
   rejected: 'new',
 };
 
-export default function ProcessStepper({ currentStatus, compact = false }: ProcessStepperProps) {
+export default function ProcessStepper({ currentStatus, compact = false, stepChips }: ProcessStepperProps) {
   const mappedStatus = statusToMainStep[currentStatus] || 'new';
   const currentIndex = mainFlow.indexOf(mappedStatus);
   const isRejected = currentStatus === 'rejected';
@@ -78,6 +80,13 @@ export default function ProcessStepper({ currentStatus, compact = false }: Proce
                 >
                   {config.label}
                 </span>
+                {stepChips?.[index] && (
+                  <span className={cn('mt-0.5 rounded-full border px-1.5 text-[9px] font-bold leading-4',
+                    stepChips[index] === 'A' ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : stepChips[index] === 'B' ? 'bg-amber-100 text-amber-800 border-amber-300'
+                      : stepChips[index] === 'C' ? 'bg-red-100 text-red-800 border-red-300'
+                      : 'bg-emerald-100 text-emerald-800 border-emerald-300')}>{stepChips[index]}</span>
+                )}
               </div>
               {index < mainFlow.length - 1 && (
                 <div className={cn(

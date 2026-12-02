@@ -3960,6 +3960,7 @@ export type Database = {
           required_met: number | null
           required_total: number | null
           score: number | null
+          status_before_stop: string | null
           step: number
           system_grade: string | null
         }
@@ -3981,6 +3982,7 @@ export type Database = {
           required_met?: number | null
           required_total?: number | null
           score?: number | null
+          status_before_stop?: string | null
           step: number
           system_grade?: string | null
         }
@@ -4001,6 +4003,7 @@ export type Database = {
           required_met?: number | null
           required_total?: number | null
           score?: number | null
+          status_before_stop?: string | null
           step?: number
           system_grade?: string | null
         }
@@ -5046,6 +5049,11 @@ export type Database = {
       }
       is_my_agency: { Args: { _agency_id: string }; Returns: boolean }
       lead_assessment_stopped: { Args: { _lead_id: string }; Returns: boolean }
+      lead_gate_active: { Args: { _lead_id: string }; Returns: boolean }
+      lead_step_released: {
+        Args: { _lead_id: string; _step: number }
+        Returns: boolean
+      }
       move_to_dlq: {
         Args: {
           dlq_name: string

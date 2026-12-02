@@ -299,8 +299,8 @@ export default function StepActionsPanel({
             )}
           </div>
 
-          <Locked locked={lockApt} msg={STOP_MSG}>
-          <button onClick={onScheduleAppointment} disabled={lockApt}
+          <Locked locked={lockApt || !!gates?.lockContractPhase} msg={gates?.stopped ? STOP_MSG : 'Erst Bewertung Insights & BG 2 abschliessen'}>
+          <button onClick={onScheduleAppointment} disabled={lockApt || !!gates?.lockContractPhase}
             className="w-full flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-left hover:bg-emerald-100 transition-colors">
             <CalendarPlus className="h-5 w-5 text-emerald-700 shrink-0" />
             <div className="flex-1">

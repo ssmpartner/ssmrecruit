@@ -119,6 +119,7 @@ function dbToAppointment(row: any): Appointment {
     notes: row.notes,
     createdBy: row.created_by,
     createdAt: row.created_at,
+    status: row.status ?? 'scheduled',
   };
 }
 
@@ -232,7 +233,7 @@ export function LeadsProvider({ children }: { children: ReactNode }) {
       if (!cancelled && rows) setActivities(rows.map(dbToActivity));
     }).catch(err => console.error('Error loading activities:', err));
     fetchAll('appointments', 'created_at', false).then(rows => {
-      if (!cancelled && rows) setAppointments(rows.map(dbToAppointment));
+      if (!cancelled && rows) setAppointments(rows.map(dbToAppointment).filter(a => a.status !== 'cancelled'));
     }).catch(err => console.error('Error loading appointments:', err));
     supabase.from('disc_results').select('*').then(({ data }) => {
       if (!cancelled && data) setDiscResults(data.map(dbToDiscResult));

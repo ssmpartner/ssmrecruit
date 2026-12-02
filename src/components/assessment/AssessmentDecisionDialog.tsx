@@ -27,7 +27,7 @@ export const gradeCls: Record<Grade, string> = {
 interface Props {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  lead: { id: string; name: string; agencyId?: string; employeeId?: string };
+  lead: { id: string; name: string; status?: string; agencyId?: string; employeeId?: string };
   step: number;
   result: StepResult;
   catalogVersionId: string | null;
@@ -60,7 +60,7 @@ export default function AssessmentDecisionDialog({ open, onOpenChange, lead, ste
   const [overrideGrade, setOverrideGrade] = useState<Grade | ''>('');
   const [busy, setBusy] = useState(false);
 
-  const weakQuestions = questions.filter(q => { const a = answers.find(x => x.question_id === q.id)?.answer; return a === '0' || a === '3'; });
+  const weakQuestions = questions.filter(q => { const a = answers.find(x => x.question_id === q.id)?.answer; return a === '0' || a === '3' || a === 'F' || a === 'N'; });
   const ownerEmp = employees.find(e => e.id === owner);
   const openPointText = openPoint === '__free' ? openPointFree.trim() : (weakQuestions.find(q => q.id === openPoint)?.question ?? '');
   const bValid = reason.trim() && openPointText && ownerEmp?.userId && due && inStep;
@@ -108,7 +108,7 @@ export default function AssessmentDecisionDialog({ open, onOpenChange, lead, ste
   });
 
   const stop = () => run(async () => {
-    await saveStep('stopped', 'C');
+    await saveStep('stopped', 'C', { status_before_stop: lead.status ?? null });
     await stopLeadProcess(lead.id, reason.trim(), updateLead, addActivity);
     toast.success('Prozess gestoppt (C)');
     onDone({ finalGrade: 'C', decision: 'stopped' });
@@ -117,7 +117,7 @@ export default function AssessmentDecisionDialog({ open, onOpenChange, lead, ste
   const override = () => run(async () => {
     const g = overrideGrade as Grade;
     if (g === 'C') {
-      await saveStep('stopped', 'C');
+      await saveStep('stopped', 'C', { status_before_stop: lead.status ?? null });
       await stopLeadProcess(lead.id, `Übersteuert durch Superadmin: ${reason.trim()}`, updateLead, addActivity);
     } else {
       await saveStep('override', g);

@@ -27,9 +27,33 @@ export function isReleased(row?: GateStepRow | null): boolean {
   return row.decision === 'override' && row.final_grade !== 'C';
 }
 
-/** Der Lead ist gestoppt, solange ein Step die Entscheidung «stopped» trägt (Wiedereröffnung setzt «override»). */
+/** Letzte Entscheidung (nach completed_at, dann höherer Step) – gleiche Reihenfolge wie public.lead_assessment_stopped. */
+export function latestDecision(rows: GateStepRow[]): GateStepRow | null {
+  const t = (r: GateStepRow) => (r.completed_at ? new Date(r.completed_at).getTime() : -Infinity);
+  return rows.filter((r) => r.decision).sort((a, b) => t(b) - t(a) || b.step - a.step)[0] ?? null;
+}
+
+/** Gestoppt nur, wenn die LETZTE Entscheidung «stopped» ist (Wiedereröffnung setzt «override» mit neuem Zeitstempel). */
 export function stoppedStep(rows: GateStepRow[]): GateStepRow | null {
-  return rows.filter((r) => r.decision === 'stopped').sort((a, b) => a.step - b.step)[0] ?? null;
+  const last = latestDecision(rows);
+  return last?.decision === 'stopped' ? last : null;
+}
+
+/** Status, auf den ein Wiedereröffnen zurücksetzt, wenn der Status vor dem Stopp unbekannt ist. */
+export function statusForStep(step: number): string {
+  return ({ 1: 'new', 2: 'new', 3: 'appointment', 4: 'follow_up', 5: 'hr_processing' } as Record<number, string>)[step] ?? 'new';
+}
+
+export type CallDeadlineState = 'done' | 'overdue' | 'today' | 'upcoming';
+/** Frist für den ersten Anruf: +24 h bei A, +48 h bei B (Leadanalyse). Erledigt, sobald Step 2 entschieden oder Status über «Neuer Lead». */
+export function callDeadline(createdAt: string, rows: GateStepRow[], status: string, now: Date = new Date()): { due: Date; state: CallDeadlineState } | null {
+  const s1 = rows.find((r) => r.step === 1);
+  if (!s1?.decision || !isReleased(s1) || (s1.final_grade !== 'A' && s1.final_grade !== 'B')) return null;
+  const due = new Date(new Date(createdAt).getTime() + (s1.final_grade === 'A' ? 24 : 48) * 3600_000);
+  if (rows.some((r) => r.step === 2 && r.decision) || status !== 'new') return { due, state: 'done' };
+  if (due.getTime() < now.getTime()) return { due, state: 'overdue' };
+  if (due.toDateString() === now.toDateString()) return { due, state: 'today' };
+  return { due, state: 'upcoming' };
 }
 
 /** Zuletzt freigegebene Note (höchster freigegebener Step). */
@@ -51,6 +75,10 @@ export interface GateState {
   lockAfterInterview1: boolean;
   /** Termine anlegen */
   lockAppointments: boolean;
+  /** Einstellungsgespräch terminieren / Vertragsphase (Step 4) */
+  lockContractPhase: boolean;
+  /** Status «Eingestellt» (Step 5) */
+  lockHire: boolean;
 }
 
 export function computeGateState(rows: GateStepRow[], active: boolean, isSuperadmin = false): GateState {
@@ -62,11 +90,14 @@ export function computeGateState(rows: GateStepRow[], active: boolean, isSuperad
     needsLeadAnalysis: active && !s1?.decision,
     callFirstBadge: active && isReleased(s1) && s1?.final_grade === 'A',
     lockContactedOutcome: false, lockAfterInterview1: false, lockAppointments: false,
+    lockContractPhase: false, lockHire: false,
   };
   if (!active || isSuperadmin) return base;
   base.lockContactedOutcome = !!stopped || !isReleased(by.get(2));
   base.lockAfterInterview1 = !!stopped || !isReleased(by.get(3));
   base.lockAppointments = !!stopped;
+  base.lockContractPhase = !!stopped || !isReleased(by.get(4));
+  base.lockHire = !!stopped || by.get(5)?.decision !== 'released';
   return base;
 }
 

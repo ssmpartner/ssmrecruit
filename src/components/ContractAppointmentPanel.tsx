@@ -54,7 +54,7 @@ export default function ContractAppointmentPanel({ leadId, mode }: Props) {
       (supabase as any).from('appointment_suggestions')
         .select('*').eq('lead_id', leadId).eq('purpose', 'contract_signing')
         .order('suggested_date', { ascending: true }),
-      supabase.from('appointments').select('id,title').eq('lead_id', leadId),
+      supabase.from('appointments').select('id,title').eq('lead_id', leadId).neq('status', 'cancelled'),
     ]);
     setSuggestions((sRes.data ?? []) as ContractSuggestion[]);
     setHasAppointment(((aRes.data ?? []) as { title: string }[]).some(a => a.title === CONTRACT_APPOINTMENT_TITLE));

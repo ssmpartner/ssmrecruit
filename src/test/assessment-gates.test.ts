@@ -50,3 +50,42 @@ describe('latestGrade / defaultStep', () => {
   it('ohne Bewertung keine Note', () => expect(latestGrade([])).toBeNull());
   it('wählt ersten offenen Step', () => expect(defaultStep('appointment', [rel(1)])).toBe(2));
 });
+
+import { callDeadline, stoppedStep, statusForStep } from '@/lib/assessment/gates';
+
+describe('Stopp-Logik (letzte Entscheidung)', () => {
+  it('gestoppt, wenn letzte Entscheidung stopped', () => {
+    expect(stoppedStep([{ step: 1, decision: 'released', final_grade: 'A', completed_at: '2026-12-01T08:00:00Z' }, { step: 2, decision: 'stopped', final_grade: 'C', completed_at: '2026-12-01T09:00:00Z' }])?.step).toBe(2);
+  });
+  it('nicht gestoppt, wenn danach wieder freigegeben wurde', () => {
+    const rows: GateStepRow[] = [{ step: 2, decision: 'stopped', final_grade: 'C', completed_at: '2026-12-01T09:00:00Z' }, { step: 3, decision: 'released', final_grade: 'A', completed_at: '2026-12-02T09:00:00Z' }];
+    expect(stoppedStep(rows)).toBeNull();
+    expect(computeGateState(rows, true).lockAppointments).toBe(false);
+  });
+  it('Fallback-Status beim Wiedereröffnen', () => { expect(statusForStep(2)).toBe('new'); expect(statusForStep(3)).toBe('appointment'); });
+});
+
+describe('Step-4/5-Gates', () => {
+  const base = [rel(1), rel(2), rel(3)];
+  it('Vertragsphase gesperrt bis Step 4 frei', () => {
+    expect(computeGateState(base, true).lockContractPhase).toBe(true);
+    expect(computeGateState([...base, rel(4, 'B')], true).lockContractPhase).toBe(false);
+  });
+  it('Eingestellt erst nach Step 5 (released)', () => {
+    expect(computeGateState([...base, rel(4)], true).lockHire).toBe(true);
+    expect(computeGateState([...base, rel(4), rel(5)], true).lockHire).toBe(false);
+  });
+  it('ohne aktives Gate nie gesperrt', () => expect(computeGateState([], false).lockHire).toBe(false));
+});
+
+describe('Anruf-Frist', () => {
+  const now = new Date('2026-12-02T12:00:00');
+  it('A = 24 h, überfällig', () => expect(callDeadline('2026-12-01T08:00:00', [rel(1)], 'new', now)?.state).toBe('overdue'));
+  it('B = 48 h, heute fällig', () => expect(callDeadline('2026-11-30T15:00:00', [rel(1, 'B')], 'new', now)?.state).toBe('today'));
+  it('A, noch nicht fällig', () => expect(callDeadline('2026-12-02T10:00:00', [rel(1)], 'new', now)?.state).toBe('upcoming'));
+  it('erledigt nach Step 2 oder Statuswechsel', () => {
+    expect(callDeadline('2026-12-01T08:00:00', [rel(1), rel(2)], 'new', now)?.state).toBe('done');
+    expect(callDeadline('2026-12-01T08:00:00', [rel(1)], 'contacted', now)?.state).toBe('done');
+  });
+  it('ohne Leadanalyse keine Frist', () => expect(callDeadline('2026-12-01T08:00:00', [], 'new', now)).toBeNull());
+});

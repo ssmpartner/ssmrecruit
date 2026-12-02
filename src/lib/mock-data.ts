@@ -87,6 +87,7 @@ export interface Appointment {
   notes: string;
   createdBy: string;
   createdAt: string;
+  status?: 'scheduled' | 'cancelled';
 }
 
 export type NotificationMethod = 'email' | 'sms' | 'whatsapp';

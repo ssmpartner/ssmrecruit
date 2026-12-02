@@ -30,6 +30,7 @@ import { gradeCls } from './assessment/AssessmentDecisionDialog';
 import { useLeadGates } from '@/hooks/useAssessment';
 import { ClipboardCheck } from 'lucide-react';
 import AssessmentGateCards from './assessment/AssessmentGateCards';
+import { LeadAssessmentFlow, LeadAssessmentAuditTable } from './assessment/LeadAssessmentHistory';
 import LeadFlowTimeline from './LeadFlowTimeline';
 import LeadInsightsTab from './LeadInsightsTab';
 import LeadDocumentsTab from './LeadDocumentsTab';
@@ -101,6 +102,7 @@ export default function LeadDetailSheet() {
   const [cancelApt, setCancelApt] = useState<Appointment | null>(null);
   const [cancelReason, setCancelReason] = useState<'not_suitable' | 'not_interested' | ''>('');
   const gates = useLeadGates(selectedLead, isSuperadmin);
+  const [activityView, setActivityView] = useState<'all' | 'changes'>('all');
   const leadIsNew = selectedLead?.status === 'new';
   const isMarkedViewed = selectedLead?.isRead ?? false;
 
@@ -161,6 +163,7 @@ export default function LeadDetailSheet() {
         notes: row.notes,
         createdBy: row.created_by,
         createdAt: row.created_at,
+        status: row.status ?? 'scheduled',
       })));
     };
     loadLeadAppointments();
@@ -172,10 +175,12 @@ export default function LeadDetailSheet() {
 
   const leadAppointments = useMemo(() => {
     if (!selectedLead) return [];
-    return [...appointments.filter(a => a.leadId === selectedLead.id), ...leadDbAppointments]
+    const cancelledIds = new Set(leadDbAppointments.filter(a => a.status === 'cancelled').map(a => a.id));
+    return [...leadDbAppointments, ...appointments.filter(a => a.leadId === selectedLead.id && !cancelledIds.has(a.id))]
       .filter((a, index, all) => all.findIndex(entry => entry.id === a.id) === index)
       .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
   }, [selectedLead, appointments, leadDbAppointments]);
+  const activeLeadAppointments = useMemo(() => leadAppointments.filter(a => a.status !== 'cancelled'), [leadAppointments]);
 
   // Load appointment suggestions from insights form
   useEffect(() => {
@@ -366,7 +371,7 @@ export default function LeadDetailSheet() {
     { key: 'insights' as const, label: 'Insights', icon: Brain, hideForReview: false, hideWhenFrozen: false },
     { key: 'documents' as const, label: 'Dokumente', icon: Upload, count: docCount, hideForReview: false, hideWhenFrozen: true },
     { key: 'flow' as const, label: 'Flow', icon: Workflow, hideForReview: true, hideWhenFrozen: false },
-    { key: 'appointments' as const, label: 'Termine', icon: CalendarIcon, count: leadAppointments.length + appointmentSuggestions.length, hideForReview: true, hideWhenFrozen: false },
+    { key: 'appointments' as const, label: 'Termine', icon: CalendarIcon, count: activeLeadAppointments.length + appointmentSuggestions.length, hideForReview: true, hideWhenFrozen: false },
     { key: 'activity' as const, label: 'Aktivität', icon: Activity, hideForReview: false, hideWhenFrozen: false },
     { key: 'status' as const, label: 'Status', icon: FileText, hideForReview: false, hideWhenFrozen: false },
   ];
@@ -444,7 +449,12 @@ export default function LeadDetailSheet() {
 
               {/* Process Stepper - more compact */}
               <div className="border-b px-5 py-1.5 shrink-0 bg-muted/30">
-                <ProcessStepper currentStatus={selectedLead.status} compact />
+                <ProcessStepper currentStatus={selectedLead.status} compact stepChips={[1, 2, 3, 4, 5].map(n => {
+                  const r: any = gates.steps.find((s: any) => s.step === n);
+                  if (!r?.decision) return null;
+                  if (n >= 4 && r.decision !== 'stopped') return '✓';
+                  return r.final_grade ?? null;
+                })} />
               </div>
 
               {/* Two Column Layout */}
@@ -550,7 +560,7 @@ export default function LeadDetailSheet() {
 
                   {/* Quick Video Call CTA */}
                   {(() => {
-                    const nextVideoApt = leadAppointments.find(a => a.type === 'video' && a.meetingLink && new Date(`${a.date}T${a.time}`) >= new Date());
+                    const nextVideoApt = activeLeadAppointments.find(a => a.type === 'video' && a.meetingLink && new Date(`${a.date}T${a.time}`) >= new Date());
                     if (!nextVideoApt) return null;
                     return (
                       <div className="mx-4 mb-4 flex items-center gap-2.5 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
@@ -617,7 +627,7 @@ export default function LeadDetailSheet() {
 
                   <div className="flex-1 overflow-y-auto p-5">
                     {rightTab === 'assessment' && (
-                      <LeadAssessmentTab lead={selectedLead} />
+                      <LeadAssessmentTab lead={selectedLead} onNavigateToTab={(t) => setRightTab(t as any)} />
                     )}
                     {/* Info Tab */}
                     {rightTab === 'info' && (
@@ -1051,7 +1061,7 @@ export default function LeadDetailSheet() {
                         {/* Required appointments – 3 tiles always visible */}
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {REQUIRED_APPOINTMENTS.map(req => {
-                            const apt = leadAppointments.find(a => a.title === req.title);
+                            const apt = activeLeadAppointments.find(a => a.title === req.title);
                             const isPast = apt ? new Date(`${apt.date}T${apt.time}`) < new Date() : false;
                             const TypeIcon = apt ? appointmentTypeConfig[apt.type].icon : CalendarIcon;
                             return (
@@ -1154,6 +1164,13 @@ export default function LeadDetailSheet() {
                           {leadAppointments.map(apt => {
                             const TypeIcon = appointmentTypeConfig[apt.type].icon;
                             const isPast = new Date(`${apt.date}T${apt.time}`) < new Date();
+                            const isCancelled = apt.status === 'cancelled';
+                            if (isCancelled) return (
+                              <div key={apt.id} className="rounded-lg border border-dashed p-2.5 opacity-60 flex items-center gap-2">
+                                <p className="text-sm line-through flex-1 min-w-0 truncate">{apt.title} · {new Date(apt.date).toLocaleDateString('de-CH', { day: '2-digit', month: 'short' })} {apt.time}</p>
+                                <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">Abgesagt</span>
+                              </div>
+                            );
                             const methodLabels: Record<string, string> = { email: 'E-Mail', sms: 'SMS', whatsapp: 'WhatsApp' };
                             return (
                               <div key={apt.id} className={cn("rounded-lg border p-2.5 space-y-1.5 transition-colors", isPast ? 'opacity-60 bg-muted/30' : 'bg-card hover:bg-muted/20')}>
@@ -1207,7 +1224,10 @@ export default function LeadDetailSheet() {
 
                     {/* Flow Tab */}
                     {rightTab === 'flow' && (
-                      <LeadFlowTimeline lead={selectedLead} activities={activities} />
+                      <>
+                        <LeadAssessmentFlow leadId={selectedLead.id} />
+                        <LeadFlowTimeline lead={selectedLead} activities={activities} />
+                      </>
                     )}
 
                     {rightTab === 'status' && (
@@ -1338,6 +1358,12 @@ export default function LeadDetailSheet() {
                     {/* Activity Tab */}
                     {rightTab === 'activity' && (
                       <div className="space-y-3">
+                        <div className="inline-flex rounded-md border p-0.5 text-xs">
+                          {([['all', 'Alle'], ['changes', 'Änderungen']] as const).map(([k, l]) => (
+                            <button key={k} onClick={() => setActivityView(k)} className={cn('rounded px-3 py-1 font-medium', activityView === k ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}>{l}</button>
+                          ))}
+                        </div>
+                        {activityView === 'changes' ? <LeadAssessmentAuditTable leadId={selectedLead.id} /> : <>
                         <div>
                           <div className="flex gap-2">
                             <input value={noteText} onChange={e => setNoteText(e.target.value)}
@@ -1373,6 +1399,7 @@ export default function LeadDetailSheet() {
                             );
                           })}
                         </div>
+                        </>}
                       </div>
                     )}
                   </div>

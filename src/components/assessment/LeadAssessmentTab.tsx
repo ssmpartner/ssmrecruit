@@ -13,9 +13,14 @@ import { computeStepResult, DEFAULT_THRESHOLDS, type AnswerValue, type Grade } f
 import { STEP_LABELS, defaultStep, isGateActive, type GateStepRow } from '@/lib/assessment/gates';
 import AssessmentDecisionDialog, { gradeCls } from './AssessmentDecisionDialog';
 import StatusWizardDialog from '../StatusWizardDialog';
+import { Step4View, Step5View, conditionGrade, CANDIDATE_CONFIRMATION } from './AssessmentStepViews';
+import { useAssessmentVersions } from '@/hooks/useAssessment';
+import { useQueryClient } from '@tanstack/react-query';
+import { useLeads } from '@/context/useLeads';
 
 interface Props {
   lead: { id: string; name: string; status: string; createdAt: string; agencyId?: string; employeeId?: string };
+  onNavigateToTab?: (tab: string) => void;
 }
 
 const SCORE_BTNS: { v: AnswerValue; label: string; on: string }[] = [
@@ -68,8 +73,11 @@ function QuestionTile({ q, answer, remark, readOnly, onAnswer, onRemark }: {
   );
 }
 
-export default function LeadAssessmentTab({ lead }: Props) {
-  const { isSuperadmin } = useAuth();
+export default function LeadAssessmentTab({ lead, onNavigateToTab }: Props) {
+  const { isSuperadmin, user } = useAuth();
+  const { addActivity } = useLeads();
+  const qc = useQueryClient();
+  const versions = useAssessmentVersions();
   const la = useLeadAssessment(lead.id);
   const setting = useGatesSetting();
   const rows = (la.data?.steps ?? []) as (GateStepRow & Record<string, any>)[];
@@ -90,7 +98,8 @@ export default function LeadAssessmentTab({ lead }: Props) {
   const questions = useMemo(() => (catalog.data?.questions ?? []).filter(q => q.step === current && q.active), [catalog.data, current]);
   const threshold = catalog.data?.thresholds?.find(t => t.step === current) ?? DEFAULT_THRESHOLDS;
   const answers = useMemo(() => (la.data?.answers ?? []).filter((a: any) => a.step === current), [la.data, current]);
-  const result = computeStepResult(questions, answers as any, threshold);
+  const rawResult = computeStepResult(questions, answers as any, threshold);
+  const result = current === 4 ? { ...rawResult, grade: conditionGrade(rawResult, answers as any) } : rawResult;
   const row = stepRow(current);
   const readOnly = !!row?.decision && !isSuperadmin;
 
@@ -128,8 +137,25 @@ export default function LeadAssessmentTab({ lead }: Props) {
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Info className="h-3.5 w-3.5" /> Gates für diesen Lead nicht aktiv – die Bewertung wird gespeichert, sperrt aber nichts.</p>
       )}
 
-      {current >= 4 ? (
-        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">Step {current} · {STEP_LABELS[current]} folgt in Phase 3.</div>
+      {current === 4 ? (
+        <Step4View leadId={lead.id} questions={questions} answers={answers as any} readOnly={readOnly} result={result}
+          versionLabel={versions.data?.find(v => v.id === catalog.data?.versionId)?.label ?? '–'}
+          onAnswer={onAnswer} onRemark={onRemark} onComplete={() => setDecisionOpen(true)} onOpenInsights={() => onNavigateToTab?.('insights')} />
+      ) : current === 5 ? (
+        <Step5View questions={questions} answers={answers as any} readOnly={readOnly} done={row?.decision === 'released'}
+          onAnswer={onAnswer} onFinish={async () => {
+            const { error } = await (supabase as any).from('lead_assessment_steps').upsert({
+              lead_id: lead.id, step: 5, score: rawResult.score, max_score: rawResult.maxScore,
+              required_met: rawResult.requiredMet, required_total: rawResult.requiredTotal,
+              system_grade: 'A', final_grade: 'A', decision: 'released', reason: `Abschlussbestätigung Kandidat: ${CANDIDATE_CONFIRMATION}`,
+              completed_by: user?.id ?? null, completed_at: new Date().toISOString(), catalog_version_id: catalog.data?.versionId ?? null,
+            }, { onConflict: 'lead_id,step' });
+            if (error) { toast.error('Speichern fehlgeschlagen', { description: error.message }); return; }
+            addActivity(lead.id, 'note', 'Bewertung Vertrag abgeschlossen: alle Kontrollpunkte bestätigt, Abschlussbestätigung Kandidat erteilt');
+            qc.invalidateQueries({ queryKey: ['assessment', 'lead', lead.id] });
+            toast.success('Vertrag abgeschlossen', { description: 'Einstellung jetzt im bestehenden HR-Ablauf bestätigen.' });
+            onNavigateToTab?.('info');
+          }} />
       ) : (
         <>
           {row?.decision && (
