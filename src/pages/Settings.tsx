@@ -4,7 +4,7 @@ import { useRoleModules } from '@/hooks/useRoleModules';
 import { CONFIGURABLE_MODULES, CONFIGURABLE_ROLES, defaultModuleAccess, type RoleModuleOverrides } from '@/lib/role-modules';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Globe, Zap, Key, CheckCircle2, XCircle, Save, ExternalLink, UserPlus, Shield, Trash2, Mail, MessageSquare, Phone, Video, Clock, Monitor, Mic, MicOff, VideoOff, Camera, ScreenShare, MessageCircle, LayoutGrid, Bell, Send, Settings2, Link2, Brain, RefreshCw, FileText, Lock, Users, CalendarDays, Plug, Copy, Code2, ChevronDown, ChevronLeft, LogOut, Loader2, Tag, Plus, Pencil, GripVertical, ClipboardList, Target, Wand2, MapPin, X, Download, Building2, Image, KeyRound, ShieldCheck } from 'lucide-react';
+import { Globe, Zap, Key, CheckCircle2, XCircle, Save, ExternalLink, UserPlus, Shield, Trash2, Mail, MessageSquare, Phone, Video, Clock, Monitor, Mic, MicOff, VideoOff, Camera, ScreenShare, MessageCircle, LayoutGrid, Bell, Send, Settings2, Link2, Brain, RefreshCw, FileText, Lock, Users, CalendarDays, Plug, Copy, Code2, ChevronDown, ChevronLeft, LogOut, Loader2, Tag, Plus, Pencil, GripVertical, ClipboardList, Target, Wand2, MapPin, X, Download, Building2, Image, KeyRound, ShieldCheck, ClipboardCheck } from 'lucide-react';
 import ContractPermissionsTab from '@/components/contracts/ContractPermissionsTab';
 import { generateAssessmentPdf, getSampleAssessmentData, loadLetterhead, assessmentToPdfData } from '@/lib/assessment-pdf';
 import EmailSettingsTab from '@/components/EmailSettingsTab';
@@ -14,6 +14,7 @@ import NotificationActivityLog from '@/components/NotificationActivityLog';
 import { BRAND_ICONS } from '@/components/BrandIcons';
 import ProfileSettings from '@/components/ProfileSettings';
 import WizardsTab from '@/components/WizardsTab';
+import AssessmentSettingsTab from '@/components/AssessmentSettingsTab';
 import CareerPlansTab from '@/components/CareerPlansTab';
 import NewsBannerTab from '@/components/NewsBannerTab';
 import { useToast } from '@/hooks/use-toast';
@@ -77,7 +78,7 @@ function ToggleRow({ label, description, checked, onChange, icon }: { label: str
   );
 }
 
-type SettingsTab = 'profile' | 'notifications' | 'news' | 'sources' | 'appointments' | 'insights' | 'wizards' | 'career' | 'contract_permissions' | 'users' | 'role_modules' | 'email' | 'integrations' | 'api';
+type SettingsTab = 'profile' | 'notifications' | 'news' | 'sources' | 'appointments' | 'insights' | 'wizards' | 'assessment' | 'career' | 'contract_permissions' | 'users' | 'role_modules' | 'email' | 'integrations' | 'api';
 
 const tabs: { id: SettingsTab; label: string; icon: typeof Bell; desc: string }[] = [
   { id: 'profile', label: 'Mein Profil', icon: Shield, desc: 'Name & Profildaten' },
@@ -87,6 +88,7 @@ const tabs: { id: SettingsTab; label: string; icon: typeof Bell; desc: string }[
   { id: 'appointments', label: 'Termine & Video', icon: CalendarDays, desc: 'Terminplanung & Video-Calls' },
   { id: 'insights', label: 'Insights / DISC', icon: Brain, desc: 'Persönlichkeitstest-Einstellungen' },
   { id: 'wizards', label: 'Wizards', icon: Wand2, desc: 'Wizard-Abläufe verwalten' },
+  { id: 'assessment', label: 'Bewertung & Gates', icon: ClipboardCheck, desc: 'A/B/C-Bewertung pro Prozessschritt' },
   { id: 'career', label: 'SSM Karriereplan', icon: Target, desc: 'Karrierepfade & Stufen verwalten' },
   { id: 'contract_permissions', label: 'Vertrags-Berechtigungen', icon: ShieldCheck, desc: 'Wer darf Verträge sehen, erstellen, freigeben' },
   { id: 'users', label: 'Systembenutzer & Rollen', icon: Users, desc: 'Benutzer hinzufügen, Rollen & Passwörter verwalten' },
@@ -267,7 +269,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className={(activeTab === 'integrations' || activeTab === 'role_modules') ? 'space-y-6' : 'max-w-3xl space-y-6'}>
+      <div className={(activeTab === 'integrations' || activeTab === 'role_modules' || activeTab === 'assessment') ? 'space-y-6' : 'max-w-3xl space-y-6'}>
         {activeTab === 'profile' && <ProfileSettings />}
         {activeTab === 'notifications' && (
           <div className="space-y-8">
@@ -281,6 +283,7 @@ export default function Settings() {
         {activeTab === 'appointments' && <AppointmentsTab appointmentSettings={appointmentSettings} updateAppointmentSettings={updateAppointmentSettings} toast={toast} />}
         {activeTab === 'insights' && <InsightsTab insightsSettings={insightsSettings} updateInsightsSettings={updateInsightsSettings} toast={toast} />}
         {activeTab === 'wizards' && <WizardsTab />}
+        {activeTab === 'assessment' && isSuperadmin && <AssessmentSettingsTab />}
         {activeTab === 'career' && <CareerPlansTab />}
         {activeTab === 'contract_permissions' && isSuperadmin && <ContractPermissionsTab />}
         {activeTab === 'users' && isSuperadmin && <UsersTab isSuperadmin={isSuperadmin} />}

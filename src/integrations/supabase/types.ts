@@ -1574,6 +1574,91 @@ export type Database = {
           },
         ]
       }
+      assessment_catalog_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          is_active: boolean
+          label: string
+          notes: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          label: string
+          notes?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_active?: boolean
+          label?: string
+          notes?: string | null
+        }
+        Relationships: []
+      }
+      assessment_questions: {
+        Row: {
+          active: boolean
+          answer_type: string
+          area: string | null
+          id: string
+          is_required: boolean
+          is_warning: boolean
+          question: string
+          sort_order: number
+          step: number
+          text_0: string | null
+          text_3: string | null
+          text_5: string | null
+          version_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          answer_type: string
+          area?: string | null
+          id?: string
+          is_required?: boolean
+          is_warning?: boolean
+          question: string
+          sort_order?: number
+          step: number
+          text_0?: string | null
+          text_3?: string | null
+          text_5?: string | null
+          version_id: string
+        }
+        Update: {
+          active?: boolean
+          answer_type?: string
+          area?: string | null
+          id?: string
+          is_required?: boolean
+          is_warning?: boolean
+          question?: string
+          sort_order?: number
+          step?: number
+          text_0?: string | null
+          text_3?: string | null
+          text_5?: string | null
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_questions_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_catalog_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       assessment_results: {
         Row: {
           behavioral_hierarchy: Json | null
@@ -1661,6 +1746,45 @@ export type Database = {
           wizard_answers?: NonNullable<Json>
         }
         Relationships: []
+      }
+      assessment_thresholds: {
+        Row: {
+          a_min_percent: number
+          a_requires_no_warning: boolean
+          c_below_percent: number
+          c_required_zero_count: number
+          id: string
+          step: number
+          version_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          a_min_percent?: number
+          a_requires_no_warning?: boolean
+          c_below_percent?: number
+          c_required_zero_count?: number
+          id?: string
+          step: number
+          version_id: string
+        }
+        Update: {
+          a_min_percent?: number
+          a_requires_no_warning?: boolean
+          c_below_percent?: number
+          c_required_zero_count?: number
+          id?: string
+          step?: number
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "assessment_thresholds_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_catalog_versions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       career_plans: {
         Row: {
@@ -3708,6 +3832,222 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_assessment_answers: {
+        Row: {
+          answer: string | null
+          answered_at: string
+          answered_by: string | null
+          catalog_version_id: string | null
+          id: string
+          is_required_snapshot: boolean
+          is_warning_snapshot: boolean
+          lead_id: string
+          points: number | null
+          question_id: string
+          question_text_snapshot: string | null
+          remark: string | null
+          step: number
+        }
+        ComputedFields: never
+        Insert: {
+          answer?: string | null
+          answered_at?: string
+          answered_by?: string | null
+          catalog_version_id?: string | null
+          id?: string
+          is_required_snapshot?: boolean
+          is_warning_snapshot?: boolean
+          lead_id: string
+          points?: number | null
+          question_id: string
+          question_text_snapshot?: string | null
+          remark?: string | null
+          step: number
+        }
+        Update: {
+          answer?: string | null
+          answered_at?: string
+          answered_by?: string | null
+          catalog_version_id?: string | null
+          id?: string
+          is_required_snapshot?: boolean
+          is_warning_snapshot?: boolean
+          lead_id?: string
+          points?: number | null
+          question_id?: string
+          question_text_snapshot?: string | null
+          remark?: string | null
+          step?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_assessment_answers_catalog_version_id_fkey"
+            columns: ["catalog_version_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_catalog_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lead_assessment_answers_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_assessment_audit: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          field: string
+          id: string
+          lead_id: string
+          new_value: string | null
+          old_value: string | null
+          reason: string | null
+          step: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          field: string
+          id?: string
+          lead_id: string
+          new_value?: string | null
+          old_value?: string | null
+          reason?: string | null
+          step?: number | null
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          field?: string
+          id?: string
+          lead_id?: string
+          new_value?: string | null
+          old_value?: string | null
+          reason?: string | null
+          step?: number | null
+        }
+        Relationships: []
+      }
+      lead_assessment_steps: {
+        Row: {
+          catalog_version_id: string | null
+          check_due_date: string | null
+          check_in_step: number | null
+          check_owner: string | null
+          completed_at: string | null
+          completed_by: string | null
+          decision: string | null
+          final_grade: string | null
+          id: string
+          lead_id: string
+          max_score: number | null
+          open_point: string | null
+          reason: string | null
+          required_met: number | null
+          required_total: number | null
+          score: number | null
+          step: number
+          system_grade: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          catalog_version_id?: string | null
+          check_due_date?: string | null
+          check_in_step?: number | null
+          check_owner?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
+          decision?: string | null
+          final_grade?: string | null
+          id?: string
+          lead_id: string
+          max_score?: number | null
+          open_point?: string | null
+          reason?: string | null
+          required_met?: number | null
+          required_total?: number | null
+          score?: number | null
+          step: number
+          system_grade?: string | null
+        }
+        Update: {
+          catalog_version_id?: string | null
+          check_due_date?: string | null
+          check_in_step?: number | null
+          check_owner?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
+          decision?: string | null
+          final_grade?: string | null
+          id?: string
+          lead_id?: string
+          max_score?: number | null
+          open_point?: string | null
+          reason?: string | null
+          required_met?: number | null
+          required_total?: number | null
+          score?: number | null
+          step?: number
+          system_grade?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lead_assessment_steps_catalog_version_id_fkey"
+            columns: ["catalog_version_id"]
+            isOneToOne: false
+            referencedRelation: "assessment_catalog_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lead_assessment_tasks: {
+        Row: {
+          created_at: string
+          done_at: string | null
+          due_date: string | null
+          from_step: number
+          id: string
+          lead_id: string
+          owner: string | null
+          resolution: string | null
+          status: string
+          target_step: number | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          done_at?: string | null
+          due_date?: string | null
+          from_step: number
+          id?: string
+          lead_id: string
+          owner?: string | null
+          resolution?: string | null
+          status?: string
+          target_step?: number | null
+          title: string
+        }
+        Update: {
+          created_at?: string
+          done_at?: string | null
+          due_date?: string | null
+          from_step?: number
+          id?: string
+          lead_id?: string
+          owner?: string | null
+          resolution?: string | null
+          status?: string
+          target_step?: number | null
+          title?: string
+        }
+        Relationships: []
+      }
       lead_document_waivers: {
         Row: {
           created_at: string
@@ -4609,6 +4949,7 @@ export type Database = {
     }
     Functions: {
       can_access_lead: { Args: { _lead_id: string }; Returns: boolean }
+      can_edit_lead: { Args: { _lead_id: string }; Returns: boolean }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
