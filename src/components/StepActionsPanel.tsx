@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import { 
   Phone, PhoneOff, PhoneForwarded, UserX, Building2, ArrowRight, 
   CalendarPlus, Brain, Send, CheckCircle2, Clock, FileText, Upload, 
@@ -9,6 +9,9 @@ import { useLeads } from '@/context/useLeads';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import StatusWizardDialog, { type WizardType } from './StatusWizardDialog';
+import type { GateState } from '@/lib/assessment/gates';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Lock } from 'lucide-react';
 import ApprovalWizardDialog, { type ApprovalWizardType } from './ApprovalWizardDialog';
 
 interface StepActionsPanelProps {
@@ -21,6 +24,7 @@ interface StepActionsPanelProps {
   discCompleted: boolean;
   documentsCompleted: boolean;
   insightsSent: boolean;
+  gates?: GateState;
 }
 
 type ContactOutcome = 'contacted' | 'callback' | 'not_reached' | 'not_interested' | 'no_need' | 'not_suitable' | 'internal';
@@ -37,7 +41,7 @@ const contactOutcomes: { key: ContactOutcome; label: string; icon: typeof Phone;
 
 export default function StepActionsPanel({
   leadId, leadName, leadStatus, onScheduleAppointment, onOpenInsights, onOpenDocuments,
-  discCompleted, documentsCompleted, insightsSent,
+  discCompleted, documentsCompleted, insightsSent, gates,
 }: StepActionsPanelProps) {
   const { updateLead, addActivity } = useLeads();
   const { isSuperadmin, isControlling, isGeschaeftsleitung, isHR } = useAuth();
@@ -51,6 +55,20 @@ export default function StepActionsPanel({
   const [activeWizardType, setActiveWizardType] = useState<WizardType>('contacted');
   const [approvalWizardOpen, setApprovalWizardOpen] = useState(false);
   const [approvalWizardType, setApprovalWizardType] = useState<ApprovalWizardType>('controlling');
+
+  const lockContacted = !!gates?.lockContactedOutcome;
+  const lockInsights = !!gates?.lockAfterInterview1;
+  const lockApt = !!gates?.lockAppointments;
+  const STEP2_MSG = 'Erst Bewertung Telefongespräch abschliessen';
+  const STEP3_MSG = 'Erst Bewertung Kennenlerngespräch 1 abschliessen';
+  const STOP_MSG = 'Prozess gestoppt (C) – keine weiteren Termine';
+  const Locked = ({ locked, msg, children }: { locked: boolean; msg: string; children: ReactElement }) =>
+    locked ? (
+      <Tooltip>
+        <TooltipTrigger asChild><div className="relative cursor-not-allowed opacity-50 [&>button]:pointer-events-none">{children}<Lock className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4" /></div></TooltipTrigger>
+        <TooltipContent className="text-xs">{msg}</TooltipContent>
+      </Tooltip>
+    ) : children;
 
   const openWizard = (type: WizardType) => {
     setActiveWizardType(type);
@@ -81,8 +99,9 @@ export default function StepActionsPanel({
           <div className="space-y-2">
             <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Ergebnis des Kontaktversuchs</p>
             {contactOutcomes.map(outcome => (
+              <Locked key={outcome.key} locked={outcome.key === 'contacted' && lockContacted} msg={gates?.stopped ? STOP_MSG : STEP2_MSG}>
               <button
-                key={outcome.key}
+                disabled={outcome.key === 'contacted' && lockContacted}
                 onClick={() => openWizard(outcome.key)}
                 className={`w-full flex items-center gap-3 rounded-lg border p-3 text-left transition-colors ${outcome.color}`}
               >
@@ -93,6 +112,7 @@ export default function StepActionsPanel({
                 </div>
                 <ArrowRight className="h-4 w-4 shrink-0 opacity-60" />
               </button>
+              </Locked>
             ))}
           </div>
         </div>
@@ -123,7 +143,9 @@ export default function StepActionsPanel({
         </p>
 
         <div className="space-y-2">
+          <Locked locked={lockContacted || lockApt} msg={gates?.stopped ? STOP_MSG : STEP2_MSG}>
           <button
+            disabled={lockContacted || lockApt}
             onClick={() => {
               onScheduleAppointment();
               updateLead(leadId, { status: 'appointment' });
@@ -138,8 +160,11 @@ export default function StepActionsPanel({
             </div>
             <ArrowRight className="h-4 w-4 text-emerald-500" />
           </button>
+          </Locked>
 
+          <Locked locked={lockInsights} msg={gates?.stopped ? STOP_MSG : STEP3_MSG}>
           <button
+            disabled={lockInsights}
             onClick={onOpenInsights}
             className="w-full flex items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 p-3 text-left hover:bg-violet-100 transition-colors"
           >
@@ -156,6 +181,7 @@ export default function StepActionsPanel({
               <Send className="h-4 w-4 text-violet-500" />
             )}
           </button>
+          </Locked>
         </div>
 
         <div className="rounded-lg bg-muted/40 border p-3">
@@ -200,7 +226,8 @@ export default function StepActionsPanel({
           </div>
 
           {!insightsSent && (
-            <button onClick={onOpenInsights}
+            <Locked locked={lockInsights} msg={gates?.stopped ? STOP_MSG : STEP3_MSG}>
+            <button onClick={onOpenInsights} disabled={lockInsights}
               className="w-full flex items-center gap-3 rounded-lg border border-violet-200 bg-violet-50 p-3 text-left hover:bg-violet-100 transition-colors">
               <Send className="h-5 w-5 text-violet-700 shrink-0" />
               <div className="flex-1">
@@ -208,6 +235,7 @@ export default function StepActionsPanel({
                 <p className="text-[11px] text-violet-600">Falls noch nicht versendet</p>
               </div>
             </button>
+            </Locked>
           )}
 
           <button onClick={onOpenDocuments}
@@ -271,7 +299,8 @@ export default function StepActionsPanel({
             )}
           </div>
 
-          <button onClick={onScheduleAppointment}
+          <Locked locked={lockApt} msg={STOP_MSG}>
+          <button onClick={onScheduleAppointment} disabled={lockApt}
             className="w-full flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-left hover:bg-emerald-100 transition-colors">
             <CalendarPlus className="h-5 w-5 text-emerald-700 shrink-0" />
             <div className="flex-1">
@@ -279,6 +308,7 @@ export default function StepActionsPanel({
               <p className="text-[11px] text-emerald-600">Folgegespräch vereinbaren</p>
             </div>
           </button>
+          </Locked>
 
           {/* Sub-Step: Controlling Prüfung — nur für Admin / Superadmin / Controlling */}
           {canManageControllingStep && (

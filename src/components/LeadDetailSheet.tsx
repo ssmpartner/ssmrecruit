@@ -25,6 +25,11 @@ import { useAuth } from '@/context/AuthContext';
 import VideoCallDialog from './VideoCallDialog';
 import ProcessStepper from './ProcessStepper';
 import LeadActionPanel from './LeadActionPanel';
+import LeadAssessmentTab from './assessment/LeadAssessmentTab';
+import { gradeCls } from './assessment/AssessmentDecisionDialog';
+import { useLeadGates } from '@/hooks/useAssessment';
+import { ClipboardCheck } from 'lucide-react';
+import AssessmentGateCards from './assessment/AssessmentGateCards';
 import LeadFlowTimeline from './LeadFlowTimeline';
 import LeadInsightsTab from './LeadInsightsTab';
 import LeadDocumentsTab from './LeadDocumentsTab';
@@ -89,12 +94,13 @@ export default function LeadDetailSheet() {
   const [showAptForm, setShowAptForm] = useState(false);
   const [aptForm, setAptForm] = useState({ title: '', date: undefined as Date | undefined, time: '09:00', duration: 30, type: 'phone' as 'phone' | 'video' | 'onsite', notes: '' });
   const [activeCallAptId, setActiveCallAptId] = useState<string | null>(null);
-  const [rightTab, setRightTab] = useState<'info' | 'personnel' | 'appointments' | 'activity' | 'flow' | 'status' | 'insights' | 'documents'>('info');
+  const [rightTab, setRightTab] = useState<'assessment' | 'info' | 'personnel' | 'appointments' | 'activity' | 'flow' | 'status' | 'insights' | 'documents'>('info');
   const [confirmReset, setConfirmReset] = useState(false);
   const [appointmentSuggestions, setAppointmentSuggestions] = useState<AppointmentSuggestion[]>([]);
   const [leadDbAppointments, setLeadDbAppointments] = useState<Appointment[]>([]);
   const [cancelApt, setCancelApt] = useState<Appointment | null>(null);
   const [cancelReason, setCancelReason] = useState<'not_suitable' | 'not_interested' | ''>('');
+  const gates = useLeadGates(selectedLead, isSuperadmin);
   const leadIsNew = selectedLead?.status === 'new';
   const isMarkedViewed = selectedLead?.isRead ?? false;
 
@@ -354,6 +360,7 @@ export default function LeadDetailSheet() {
   }
 
   const allRightTabs = [
+    { key: 'assessment' as const, label: 'Bewertung', icon: ClipboardCheck, hideForReview: false, hideWhenFrozen: false },
     { key: 'info' as const, label: 'Info', icon: User, hideForReview: false, hideWhenFrozen: false },
     { key: 'personnel' as const, label: 'Personalien', icon: IdCard, hideForReview: false, hideWhenFrozen: false },
     { key: 'insights' as const, label: 'Insights', icon: Brain, hideForReview: false, hideWhenFrozen: false },
@@ -424,6 +431,9 @@ export default function LeadDetailSheet() {
 
                 <div className="flex items-center gap-2 shrink-0 mr-8">
                   <LeadStatusBadge status={selectedLead.status} queryOpen={selectedLead.controllingQueryOpen} />
+                  {gates.grade && (
+                    <span className={cn("inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold", gradeCls[gates.grade])}>Einstufung {gates.grade}</span>
+                  )}
 
                   <SourceBadge source={selectedLead.source} />
                     <span className="hidden xl:inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1 text-xs text-muted-foreground">
@@ -443,6 +453,7 @@ export default function LeadDetailSheet() {
                 <div className="w-[360px] shrink-0 border-r overflow-y-auto">
                   {isFrozenForEmployee ? (
                     <div className="p-4 space-y-4">
+                      {gates.stopped && <AssessmentGateCards leadId={selectedLead.id} gates={gates} onOpenAssessment={() => setRightTab('assessment')} />}
                       <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4">
                         <div className="flex items-center gap-2 mb-2">
                           <EyeOff className="h-5 w-5 text-amber-700" />
@@ -495,7 +506,9 @@ export default function LeadDetailSheet() {
                       leadId={selectedLead.id}
                       leadName={selectedLead.name}
                       leadStatus={selectedLead.status as LeadStatus}
+                      gates={gates}
                       onScheduleAppointment={() => {
+                        if (gates.lockAppointments) { toast({ title: 'Prozess gestoppt (C)', description: 'Für diesen Kandidaten können keine Termine erstellt werden.', variant: 'destructive' }); return; }
                         setRightTab('appointments');
                         setShowAptForm(true);
                       }}
@@ -565,8 +578,10 @@ export default function LeadDetailSheet() {
                       {rightTabs.map(tab => (
                         <button
                           key={tab.key}
+                          disabled={tab.key === 'appointments' && gates.lockAppointments}
+                          title={tab.key === 'appointments' && gates.lockAppointments ? 'Prozess gestoppt (C)' : undefined}
                           onClick={() => setRightTab(tab.key)}
-                          className={cn(
+                          className={cn('disabled:opacity-40 disabled:cursor-not-allowed', 
                             'flex items-center gap-1.5 px-3.5 py-3 text-sm font-medium transition-all border-b-2 whitespace-nowrap',
                             rightTab === tab.key
                               ? 'border-primary text-primary'
@@ -601,6 +616,9 @@ export default function LeadDetailSheet() {
                   </div>
 
                   <div className="flex-1 overflow-y-auto p-5">
+                    {rightTab === 'assessment' && (
+                      <LeadAssessmentTab lead={selectedLead} />
+                    )}
                     {/* Info Tab */}
                     {rightTab === 'info' && (
                       <div className="space-y-4">

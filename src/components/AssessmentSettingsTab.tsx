@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ArrowDown, ArrowUp, Loader2, Plus, CheckCircle2, Copy } from 'lucide-react';
-import { useAssessmentCatalog, useAssessmentVersions, type AssessmentQuestion, type AssessmentThreshold } from '@/hooks/useAssessment';
+import { useAssessmentCatalog, useAssessmentVersions, useGatesSetting, useSaveGatesSetting, type AssessmentQuestion, type AssessmentThreshold } from '@/hooks/useAssessment';
 
 const db = supabase as any;
 const STEPS = [
@@ -76,6 +76,34 @@ function ThresholdCard({ t, onSave }: { t: AssessmentThreshold; onSave: (patch: 
         {num('c_below_percent', 'C unter %')}
         {num('c_required_zero_count', 'C ab Anzahl Pflicht-0')}
         <label className="flex items-center gap-2 text-sm pb-2"><Switch checked={t.a_requires_no_warning} onCheckedChange={v => onSave({ a_requires_no_warning: v })} /> A nur ohne Warnsignal</label>
+      </CardContent>
+    </Card>
+  );
+}
+
+function GatesActivationCard() {
+  const setting = useGatesSetting();
+  const save = useSaveGatesSetting();
+  const [val, setVal] = useState<string>('');
+  useEffect(() => { setVal(setting.data?.fromDate ?? ''); }, [setting.data?.fromDate]);
+  const persist = (v: string | null) => save.mutate(v, {
+    onSuccess: () => toast.success(v ? `Gates aktiv für Leads ab ${v.split('-').reverse().join('.')}` : 'Gates deaktiviert'),
+    onError: () => toast.error('Speichern fehlgeschlagen'),
+  });
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">Gates aktivieren</CardTitle>
+        <CardDescription>Leer = Gates aus. Bewertungen werden trotzdem gespeichert, es wird aber nichts gesperrt.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="gates-from">Gates gelten für Leads mit Eingang ab</Label>
+          <Input id="gates-from" type="date" className="w-48" value={val} onChange={e => setVal(e.target.value)} />
+        </div>
+        <Button size="sm" onClick={() => persist(val || null)} disabled={save.isPending}>Speichern</Button>
+        {setting.data?.fromDate && <Button size="sm" variant="outline" onClick={() => { setVal(''); persist(null); }} disabled={save.isPending}>Gates ausschalten</Button>}
+        <Badge variant={setting.data?.fromDate ? 'default' : 'secondary'}>{setting.data?.fromDate ? 'Aktiv' : 'Aus'}</Badge>
       </CardContent>
     </Card>
   );
@@ -154,6 +182,7 @@ export default function AssessmentSettingsTab() {
 
   return (
     <div className="space-y-6">
+      <GatesActivationCard />
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base">Versionen</CardTitle>

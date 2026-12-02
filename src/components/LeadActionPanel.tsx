@@ -5,6 +5,8 @@ import { useToast } from '@/hooks/use-toast';
 import StepActionsPanel from './StepActionsPanel';
 import LeadContractsSection from './contracts/LeadContractsSection';
 import { type LeadStatus } from '@/lib/mock-data';
+import AssessmentGateCards from './assessment/AssessmentGateCards';
+import type { GateState } from '@/lib/assessment/gates';
 
 interface Props {
   leadId: string;
@@ -12,9 +14,10 @@ interface Props {
   leadStatus: LeadStatus;
   onScheduleAppointment: () => void;
   onNavigateToTab: (tab: string) => void;
+  gates?: GateState & { steps: any[] };
 }
 
-export default function LeadActionPanel({ leadId, leadName, leadStatus, onScheduleAppointment, onNavigateToTab }: Props) {
+export default function LeadActionPanel({ leadId, leadName, leadStatus, onScheduleAppointment, onNavigateToTab, gates }: Props) {
   const { toast } = useToast();
   const [sendingInsights, setSendingInsights] = useState(false);
   const [sendingDocs, setSendingDocs] = useState(false);
@@ -97,7 +100,9 @@ export default function LeadActionPanel({ leadId, leadName, leadStatus, onSchedu
 
   return (
     <div className="space-y-4">
+      {gates?.active && <AssessmentGateCards leadId={leadId} gates={gates} onOpenAssessment={() => onNavigateToTab('assessment')} />}
       <StepActionsPanel
+        gates={gates}
         leadId={leadId}
         leadName={leadName}
         leadStatus={leadStatus}

@@ -3,3 +3,6 @@
 - feedback-attachments bucket is private; display attachments via createSignedUrls (1h), deriving the path from legacy public URLs.
 - Assessment («Bewertung & Gates») grading lives only in the pure function src/lib/assessment/grade.ts (unit-tested); UI and hooks never re-implement grade rules.
 - lead_assessment_* tables use can_access_lead (read) / can_edit_lead (write) so assessment rights always mirror the leads policies; audit rows are written only by triggers.
+- Assessment gates logic (isGateActive, lock flags, stop state) lives only in the pure module src/lib/assessment/gates.ts (unit-tested); UI reads flags via useLeadGates and never re-derives them.
+- Gates rollout date is app_settings key 'assessment_gates' ({from_date}); empty = gates off, assessments still saved — so running leads without assessments are never blocked.
+- A C-stop is the lead_assessment_steps decision 'stopped'; reopening sets 'override'. New appointments for stopped leads are blocked by a DB trigger (superadmin excepted); appointments are cancelled via appointments.status, never deleted.

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { ASSESSMENT_GATES_KEY, computeGateState, isGateActive, latestGrade, type GateStepRow } from '@/lib/assessment/gates';
 import { answerPoints, type AnswerValue } from '@/lib/assessment/grade';
 
 const db = supabase as any;
@@ -91,4 +92,42 @@ export function useSaveAssessmentAnswer(leadId: string) {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['assessment', 'lead', leadId] }),
   });
+}
+
+// ---------- Phase 2: Gates ----------
+
+export function useGatesSetting() {
+  return useQuery({
+    queryKey: ['assessment', 'gates-setting'],
+    queryFn: async () => {
+      const { data, error } = await db.from('app_settings').select('value').eq('key', ASSESSMENT_GATES_KEY).maybeSingle();
+      if (error) throw error;
+      return { fromDate: (data?.value?.from_date as string | null) ?? null };
+    },
+  });
+}
+
+export function useSaveGatesSetting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (fromDate: string | null) => {
+      const { error } = await db.from('app_settings').upsert({ key: ASSESSMENT_GATES_KEY, value: { from_date: fromDate }, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+      if (error) throw error;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['assessment', 'gates-setting'] }),
+  });
+}
+
+/** Kombiniert Stichtag + Step-Entscheide eines Leads zu einem Gate-Zustand. */
+export function useLeadGates(lead: { id: string; createdAt: string } | null | undefined, isSuperadmin: boolean) {
+  const setting = useGatesSetting();
+  const la = useLeadAssessment(lead?.id);
+  const rows = (la.data?.steps ?? []) as GateStepRow[];
+  const active = isGateActive(lead?.createdAt, setting.data?.fromDate);
+  return {
+    ...computeGateState(rows, active, isSuperadmin),
+    grade: latestGrade(rows),
+    steps: la.data?.steps ?? [],
+    loading: setting.isLoading || la.isLoading,
+  };
 }

@@ -1518,6 +1518,8 @@ export type Database = {
       }
       appointments: {
         Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
           created_at: string
           created_by: string
           date: string
@@ -1526,12 +1528,15 @@ export type Database = {
           lead_id: string
           meeting_link: string | null
           notes: string
+          status: string
           time: string
           title: string
           type: string
         }
         ComputedFields: never
         Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
           created_at?: string
           created_by: string
           date: string
@@ -1540,11 +1545,14 @@ export type Database = {
           lead_id: string
           meeting_link?: string | null
           notes?: string
+          status?: string
           time: string
           title: string
           type?: string
         }
         Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
           created_at?: string
           created_by?: string
           date?: string
@@ -1553,6 +1561,7 @@ export type Database = {
           lead_id?: string
           meeting_link?: string | null
           notes?: string
+          status?: string
           time?: string
           title?: string
           type?: string
@@ -5036,6 +5045,7 @@ export type Database = {
         Returns: boolean
       }
       is_my_agency: { Args: { _agency_id: string }; Returns: boolean }
+      lead_assessment_stopped: { Args: { _lead_id: string }; Returns: boolean }
       move_to_dlq: {
         Args: {
           dlq_name: string
