@@ -11,7 +11,7 @@ const SSM_PORTAL_LOGIN_URL = 'https://ssmpartner.ch/login';
 
 
 export default function Login() {
-  const { signIn } = useAuth();
+  const { signIn, resetPassword } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -49,6 +49,16 @@ export default function Login() {
         : 'Anmeldung fehlgeschlagen. Bitte versuche es erneut.';
       toast.error(friendly);
     }
+  };
+
+  const handleForgot = async () => {
+    if (!email) {
+      toast.error('Bitte zuerst deine E-Mail-Adresse eingeben.');
+      return;
+    }
+    const { error } = await resetPassword(email);
+    if (error) toast.error('E-Mail konnte nicht gesendet werden. Bitte später erneut versuchen.');
+    else toast.success('Falls das Konto existiert, wurde ein Link zum Zurücksetzen gesendet.');
   };
 
   return (
@@ -94,6 +104,13 @@ export default function Login() {
                 className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
               >
                 {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Anmelden'}
+              </button>
+              <button
+                type="button"
+                onClick={handleForgot}
+                className="w-full text-center text-sm text-primary hover:underline"
+              >
+                Passwort vergessen?
               </button>
               <p className="text-xs text-muted-foreground text-center">
                 Preview-Modus — direkter Login aktiv

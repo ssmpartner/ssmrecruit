@@ -13,6 +13,7 @@ import AppLayout from "./components/AppLayout";
 import { SidebarProvider } from "./context/SidebarContext";
 import { Loader2 } from "lucide-react";
 import Login from "./pages/Login";
+import ResetPassword from "./pages/ResetPassword";
 import { isReviewRouteAllowed } from '@/lib/route-access';
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -119,6 +120,7 @@ const App = () => (
         <AuthProvider>
           <Suspense fallback={<FullScreenLoader />}>
             <Routes>
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
               <Route path="/insights-form" element={<Suspense fallback={<FullScreenLoader />}><InsightsFormPage /></Suspense>} />
               <Route path="/document-upload" element={<Suspense fallback={<FullScreenLoader />}><DocumentUploadPage /></Suspense>} />
