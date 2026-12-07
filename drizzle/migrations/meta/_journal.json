@@ -92,6 +92,13 @@
       "when": 1796209243799,
       "tag": "0012_assessment_gates_phase3",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796630729916,
+      "tag": "0013_fix_controlling_reject_claim_reset",
+      "breakpoints": true
     }
   ]
 }
